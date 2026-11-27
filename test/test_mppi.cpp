@@ -228,3 +228,109 @@ int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }
+#include "ros_functions.h"
+#include <fstream>
+#include <cstdio>
+
+// Helper: creates a temporary straight-track centerline CSV and YAML for TrackHandler tests
+static void create_temp_track_files(const std::string& csv_path, const std::string& yaml_path) {
+    std::ofstream csv(csv_path);
+    csv << "# x_m, y_m, w_tr_right_m, w_tr_left_m\n";
+    for (int i = 0; i <= 100; ++i) {
+        csv << (i * 0.2f) << ", 0.0, 1.5, 1.5\n";
+    }
+    csv.close();
+
+    std::ofstream yaml(yaml_path);
+    yaml << "image: dummy.png\nresolution: 0.05\norigin: [-5.0, -5.0, 0.0]\n";
+    yaml.close();
+}
+
+// Test 11: Verify TrackHandler loads CSV centerline and computes distance & bounds
+TEST(MPPITest, TrackHandlerLoadAndDistance) {
+    const std::string csv_file = "/tmp/test_centerline.csv";
+    const std::string yaml_file = "/tmp/test_map.yaml";
+    create_temp_track_files(csv_file, yaml_file);
+
+    TrackHandler handler(csv_file, yaml_file);
+    EXPECT_GT(handler.get_centerline_size(), 50u);
+    EXPECT_NEAR(handler.get_centerline_distance(2.0f, 0.0f), 0.0f, 1e-3f);
+    EXPECT_NEAR(handler.get_centerline_distance(2.0f, 0.75f), 0.75f, 1e-2f);
+
+    std::remove(csv_file.c_str());
+    std::remove(yaml_file.c_str());
+}
+
+// Test 12: End-to-end CUDA kernel execution (noise gen + rollout + cost + averaging)
+TEST(MPPITest, CudaKernelEndToEndRollout) {
+    const std::string csv_file = "/tmp/test_cuda_centerline.csv";
+    const std::string yaml_file = "/tmp/test_cuda_map.yaml";
+    create_temp_track_files(csv_file, yaml_file);
+
+    TrackHandler handler(csv_file, yaml_file);
+    g_track_handler = &handler;
+
+    carState start_state = {1.0f, 0.5f, 0.0f, 2.0f}; // Off-center by +0.5m in y
+    all_trajectories result = generate_trajectories_and_costs(start_state);
+
+    EXPECT_EQ(result.trajs.size(), static_cast<size_t>(NUM_TRAJECTORIES));
+    EXPECT_FALSE(result.costs.empty());
+
+    trajectory best_avg = get_average_trajectory(result);
+    EXPECT_EQ(best_avg.input.size(), static_cast<size_t>(PREDICTION_HORIZON));
+
+    for (int t = 0; t < PREDICTION_HORIZON; ++t) {
+        EXPECT_TRUE(std::isfinite(best_avg.input[t].steering));
+        EXPECT_TRUE(std::isfinite(best_avg.input[t].acceleration));
+    }
+
+    // Off-center at y = +0.5m facing +x -> optimal rollout should steer right (negative steering)
+    EXPECT_LT(best_avg.input[0].steering, 0.0f);
+
+    g_track_handler = nullptr;
+    std::remove(csv_file.c_str());
+    std::remove(yaml_file.c_str());
+}
+
+// Test 13: Verify CUDA kernel runtime meets real-time control loop budget (< 25 ms for 40 Hz)
+TEST(MPPITest, CudaKernelLatencyBudget) {
+    const std::string csv_file = "/tmp/test_perf_centerline.csv";
+    const std::string yaml_file = "/tmp/test_perf_map.yaml";
+    create_temp_track_files(csv_file, yaml_file);
+
+    TrackHandler handler(csv_file, yaml_file);
+    g_track_handler = &handler;
+    carState state = {2.0f, 0.0f, 0.0f, 3.0f};
+
+    // Warm-up run (initializes CUDA context)
+    generate_trajectories_and_costs(state);
+
+    auto t0 = std::chrono::steady_clock::now();
+    generate_trajectories_and_costs(state);
+    auto t1 = std::chrono::steady_clock::now();
+
+    auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+    EXPECT_LT(elapsed_ms, 25);
+
+    g_track_handler = nullptr;
+    std::remove(csv_file.c_str());
+    std::remove(yaml_file.c_str());
+}
+
+// Test 14: Verify rosFunctions publishes valid control commands from a trajectory
+TEST(MPPITest, RosFunctionsCommandPublishing) {
+    if (!rclcpp::ok()) {
+        rclcpp::init(0, nullptr);
+    }
+    {
+        rosFunctions ros_iface;
+
+        trajectory empty_traj;
+        EXPECT_FALSE(ros_iface.execute_trajectory(empty_traj));
+
+        trajectory valid_traj;
+        valid_traj.input.resize(PREDICTION_HORIZON, {0.15f, 1.0f});
+        EXPECT_TRUE(ros_iface.execute_trajectory(valid_traj));
+    }
+    rclcpp::shutdown();
+}

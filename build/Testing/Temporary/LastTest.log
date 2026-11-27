@@ -1,0 +1,19 @@
+Start testing: Nov 27 14:00 EST
+----------------------------------------------------------
+Unable to find executable: /mnt/c/Users/srira/Documents/main-folder/project_repos/F1Tenth-MPPI/build/mppi_test
+1/1 Testing: MPPITests
+1/1 Test: MPPITests
+Command: ""
+Directory: /mnt/c/Users/srira/Documents/main-folder/project_repos/F1Tenth-MPPI/build
+"MPPITests" start time: 
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"MPPITests" end time: Nov 27 14:00 EST
+"MPPITests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Nov 27 14:00 EST

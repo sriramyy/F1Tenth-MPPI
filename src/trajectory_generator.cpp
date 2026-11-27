@@ -10,88 +10,92 @@ extern TrackHandler* g_track_handler;
 #include <utility>
 #include "trajectory_sim.cuh"
 
-// this file should 
-//  generate random trajectory noise -> evaluate the dynamics at each timestep -> calculate the cost at each timestep
-
 using std::list, std::priority_queue, std::unordered_map, std::vector, std::pair;
 
-
-// returns the costs of all of the trajectories in a max heap (using CUDA to run in parallel)
+// Returns the top lowest-cost trajectories in a max-heap (using CUDA in parallel)
 all_trajectories generate_trajectories_and_costs(carState state) {
-    device_trajectories dev = allocate_device_memory(g_track_handler->get_centerline().size());
-    
+    const auto& centerline = g_track_handler->get_centerline();
+    device_trajectories dev = allocate_device_memory(centerline.size());
+
     // Copy track bounds
     dev.track_bounds_x_min = g_track_handler->get_bounds_x_min();
     dev.track_bounds_x_max = g_track_handler->get_bounds_x_max();
     dev.track_bounds_y_min = g_track_handler->get_bounds_y_min();
     dev.track_bounds_y_max = g_track_handler->get_bounds_y_max();
-    
-    // Copy centerline to GPU
-    const auto& centerline = g_track_handler->get_centerline();
+
+    // 1. Copy centerline to GPU first
     float* h_centerline_x = new float[centerline.size()];
     float* h_centerline_y = new float[centerline.size()];
-    
-    float* h_costs = new float[NUM_TRAJECTORIES];
-    float* h_noise = new float[NUM_TRAJECTORIES * PREDICTION_HORIZON * 2];
-
-    cudaMemcpy(h_costs, dev.d_costs, NUM_TRAJECTORIES * sizeof(float), cudaMemcpyDeviceToHost);
-    cudaMemcpy(h_noise, dev.d_noise, NUM_TRAJECTORIES * PREDICTION_HORIZON * 2 * sizeof(float), cudaMemcpyDeviceToHost);
-
     for(size_t i = 0; i < centerline.size(); i++) {
         h_centerline_x[i] = centerline[i].x;
         h_centerline_y[i] = centerline[i].y;
     }
-    
     cudaMemcpy(dev.d_centerline_x, h_centerline_x, centerline.size() * sizeof(float), cudaMemcpyHostToDevice);
     cudaMemcpy(dev.d_centerline_y, h_centerline_y, centerline.size() * sizeof(float), cudaMemcpyHostToDevice);
-    
     delete[] h_centerline_x;
     delete[] h_centerline_y;
-    
-    // put into our structs
+
+    // 2. Launch CUDA noise generation and trajectory rollout + cost kernels
+    run_gpu_pipeline(dev, state, centerline.size());
+
+    // 3. Copy evaluated costs and sampled noise back to host
+    float* h_costs = new float[NUM_TRAJECTORIES];
+    float* h_noise = new float[NUM_TRAJECTORIES * PREDICTION_HORIZON * 2];
+    cudaMemcpy(h_costs, dev.d_costs, NUM_TRAJECTORIES * sizeof(float), cudaMemcpyDeviceToHost);
+    cudaMemcpy(h_noise, dev.d_noise, NUM_TRAJECTORIES * PREDICTION_HORIZON * 2 * sizeof(float), cudaMemcpyDeviceToHost);
+
+    // 4. Populate structs and maintain a bounded max-heap of the TOP_TRAJECTORIES_NUM lowest costs
     all_trajectories result;
     result.trajs.resize(NUM_TRAJECTORIES);
-    
+
     for(int i = 0; i < NUM_TRAJECTORIES; i++) {
         result.trajs[i].cost = h_costs[i];
         result.trajs[i].input.resize(PREDICTION_HORIZON);
-        
+
         for(int t = 0; t < PREDICTION_HORIZON; t++) {
             int noise_idx = i * PREDICTION_HORIZON * 2 + t * 2;
             result.trajs[i].input[t].steering = h_noise[noise_idx];
             result.trajs[i].input[t].acceleration = h_noise[noise_idx + 1];
         }
-        
+
         result.costs.push({h_costs[i], i});
+        if(static_cast<int>(result.costs.size()) > TOP_TRAJECTORIES_NUM) {
+            result.costs.pop(); // Evict highest-cost trajectory
+        }
     }
-    
-    // delete the original
+
     delete[] h_costs;
     delete[] h_noise;
     free_device_memory(dev);
-    
+
     return result;
 }
 
-// gets the top n trajectories and average both the accel and steering of each to return the average trajectory
+// Extracts the top N lowest-cost trajectories and averages their controls across every timestep
 trajectory get_average_trajectory(all_trajectories all) {
     trajectory avg;
     avg.input.resize(PREDICTION_HORIZON);
-    
+
+    std::vector<int> top_indices;
+    top_indices.reserve(TOP_TRAJECTORIES_NUM);
+    while(!all.costs.empty() && static_cast<int>(top_indices.size()) < TOP_TRAJECTORIES_NUM) {
+        top_indices.push_back(all.costs.top().second);
+        all.costs.pop();
+    }
+
+    if(top_indices.empty()) {
+        return avg;
+    }
+
     for(int t = 0; t < PREDICTION_HORIZON; t++) {
-        float avg_steering = 0, avg_accel = 0;
-        for(int i = 0; i < TOP_TRAJECTORIES_NUM && !all.costs.empty(); i++) {
-            auto [cost, idx] = all.costs.top();
-            all.costs.pop();
+        float avg_steering = 0.0f, avg_accel = 0.0f;
+        for(int idx : top_indices) {
             avg_steering += all.trajs[idx].input[t].steering;
             avg_accel += all.trajs[idx].input[t].acceleration;
         }
-        avg.input[t].steering = avg_steering / TOP_TRAJECTORIES_NUM;
-        avg.input[t].acceleration = avg_accel / TOP_TRAJECTORIES_NUM;
+        avg.input[t].steering = avg_steering / static_cast<float>(top_indices.size());
+        avg.input[t].acceleration = avg_accel / static_cast<float>(top_indices.size());
     }
-    
+
     return avg;
 }
-
-
-
