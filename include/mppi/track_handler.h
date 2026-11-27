@@ -5,6 +5,8 @@
 struct CenterlinePoint {
     float x;
     float y;
+    float left_width;   // dist to left boundary
+    float right_width;  // dist to right boundary
 };
 
 class TrackHandler {

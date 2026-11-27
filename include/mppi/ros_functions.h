@@ -1,4 +1,5 @@
 #pragma once
+
 #include "trajectory_generator.h"
 #include "rclcpp/rclcpp.hpp"
 #include "geometry_msgs/msg/twist.hpp"
@@ -31,8 +32,14 @@ private:
     
 public:
     rosFunctions();
+    ~rosFunctions();
     
     bool execute_trajectory(trajectory traj);
     carState get_current_car_state();
-    void rosprint(const std::string& message);
+    
+    // Logging functions
+    void print(const std::string& message);
+    void print_info(const std::string& message);
+    void print_warn(const std::string& message);
+    void print_error(const std::string& message);
 };

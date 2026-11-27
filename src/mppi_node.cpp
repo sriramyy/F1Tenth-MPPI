@@ -2,14 +2,25 @@
 #include "trajectory_generator.h"
 #include "track_handler.h"
 #include "ros_functions.h"
+#include <chrono>
+#include <format>
+#include <thread>
+
+TrackHandler* g_track_handler = nullptr;
 
 int main(int argc, char* argv[]) {
 
     rclcpp::init(argc, argv);
     rosFunctions ros;
 
-    TrackHandler* track_handler = new TrackHandler(MAP_CENTERLINE_FILE, MAP_YAML_FILE);
+    g_track_handler = new TrackHandler(MAP_CENTERLINE_FILE, MAP_YAML_FILE);
+    if(g_track_handler->get_centerline().empty()) {
+        ros.print_error("Failed to load track centerline!");
+        rclcpp::shutdown();
+        return 1;
+    }
     trajectory current_trajectory;
+    current_trajectory.input.resize(PREDICTION_HORIZON);
 
     auto last_execution = std::chrono::steady_clock::now();
     auto control_period = std::chrono::milliseconds(50); // 50ms per step
@@ -64,7 +75,7 @@ int main(int argc, char* argv[]) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     
-    delete track_handler;
+    delete g_track_handler;
     rclcpp::shutdown();
     return 0;
 }

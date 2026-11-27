@@ -1,4 +1,7 @@
 #pragma once
+#include <string>
+#include <chrono>
+#include <memory>
 
 // ------------------------ CONSTANTS ------------------------ //
 const int PREDICTION_HORIZON {50};    // time steps into the future each prediction horizon is
@@ -16,6 +19,11 @@ const float W_SPEED      {5.0};
 
 // trajectory averaging
 const int TOP_TRAJECTORIES_NUM {50}; // number of trajectories to choose when averaging the final trajectory
+
+const float DT {0.01f};           // Timestep duration (seconds)
+const float WHEELBASE {0.33f};    // F1TENTH wheelbase (meters)
+const float MAX_VELOCITY {8.0f};
+const float MIN_VELOCITY {-5.0f};
 
 // map configuration
 const std::string MAP_NAME {"Spielberg_map"};

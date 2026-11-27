@@ -5,6 +5,10 @@
 // Constants for GPU
 #define THREADS_PER_BLOCK 256
 
+const float MAX_VELOCITY {8.0f};
+const float MIN_VELOCITY {-5.0f};
+
+
 // Device memory structures
 struct device_trajectories {
     float* d_noise;           // shape: [NUM_TRAJECTORIES][PREDICTION_HORIZON][2]
@@ -13,6 +17,11 @@ struct device_trajectories {
     bool* d_collision_flags;  // track which trajectories collided
     float* d_centerline_x;    // centerline x coordinates
     float* d_centerline_y;    // centerline y coordinates
+    float track_bounds_x_min;
+    float track_bounds_x_max;
+    float track_bounds_y_min;
+    float track_bounds_y_max;
+
 };
 
 // CUDA kernel declarations
@@ -27,6 +36,9 @@ __global__ void simulate_and_cost_kernel(
     float* d_centerline_x,
     float* d_centerline_y,
     int centerline_size,
+    float bounds_x_min, float bounds_x_max,
+    float bounds_y_min, float bounds_y_max,
+    float dt, float wheelbase, float max_vel, float min_vel,
     int num_trajs,
     int horizon
 );

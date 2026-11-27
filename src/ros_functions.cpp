@@ -1,10 +1,6 @@
 #include "ros_functions.h"
 #include <cmath>
 
-private:
-    mutable std::mutex state_mutex_;
-
-
 rosFunctions::rosFunctions() {
     // Initialize ROS 2 node
     node_ = std::make_shared<rclcpp::Node>("mppi_controller");
@@ -20,6 +16,7 @@ rosFunctions::rosFunctions() {
         std::bind(&rosFunctions::odom_callback, this, std::placeholders::_1)
     );
     
+    // Create subscriber for laser scan
     laser_sub_ = node_->create_subscription<sensor_msgs::msg::LaserScan>(
         "/scan", 10,
         std::bind(&rosFunctions::laser_callback, this, std::placeholders::_1)
@@ -27,11 +24,13 @@ rosFunctions::rosFunctions() {
 
     scan_matcher_ = new ScanMatcher();
     current_state_ = {0.0f, 0.0f, 0.0f, 0.0f};
-
-    // Initialize state
-    current_state_ = {0.0f, 0.0f, 0.0f, 0.0f};
+    odometry_estimate_ = {0.0f, 0.0f, 0.0f, 0.0f};
     
     RCLCPP_INFO(node_->get_logger(), "MPPI Controller initialized");
+}
+
+rosFunctions::~rosFunctions() {
+    delete scan_matcher_;
 }
 
 void rosFunctions::odom_callback(const nav_msgs::msg::Odometry::SharedPtr msg) {
@@ -41,6 +40,7 @@ void rosFunctions::odom_callback(const nav_msgs::msg::Odometry::SharedPtr msg) {
     odometry_estimate_.y = msg->pose.pose.position.y;
     odometry_estimate_.v = msg->twist.twist.linear.x;
     
+    // Extract orientation (quaternion to yaw)
     double siny_cosp = 2 * (msg->pose.pose.orientation.w * msg->pose.pose.orientation.z +
                             msg->pose.pose.orientation.x * msg->pose.pose.orientation.y);
     double cosy_cosp = 1 - 2 * (msg->pose.pose.orientation.y * msg->pose.pose.orientation.y +
@@ -67,15 +67,21 @@ bool rosFunctions::execute_trajectory(trajectory traj) {
     }
     
     auto cmd = geometry_msgs::msg::Twist();
-    cmd.linear.x = traj.input[0].acceleration;
-    cmd.angular.z = traj.input[0].steering;
+    cmd.linear.x = traj.input[0].acceleration;   // Forward velocity
+    cmd.angular.z = traj.input[0].steering;      // Steering angle
+    
     cmd_vel_pub_->publish(cmd);
+    
+    RCLCPP_DEBUG(node_->get_logger(), 
+        "Executed control: accel=%.3f, steering=%.3f",
+        traj.input[0].acceleration, traj.input[0].steering
+    );
     
     return true;
 }
 
 carState rosFunctions::get_current_car_state() {
-    rclcpp::spin_some(node_);
+    rclcpp::spin_some(node_);  // Process callbacks
     std::lock_guard<std::mutex> lock(state_mutex_);
     return current_state_;
 }

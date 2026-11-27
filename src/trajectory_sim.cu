@@ -3,6 +3,8 @@
 #include <curand_kernel.h>
 #include <cmath>
 
+extern TrackHandler* g_track_handler;  // declared in mppi_node.cpp
+
 // Noise generation kernel
 __global__ void generate_noise_kernel(float* d_noise, int num_trajs, int horizon) {
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
@@ -32,6 +34,9 @@ __global__ void simulate_and_cost_kernel(
     float* d_centerline_x,
     float* d_centerline_y,
     int centerline_size,
+    float bounds_x_min, float bounds_x_max,
+    float bounds_y_min, float bounds_y_max,
+    float dt, float wheelbase, float max_vel, float min_vel,
     int num_trajs,
     int horizon
 ) {
@@ -41,8 +46,6 @@ __global__ void simulate_and_cost_kernel(
     // Initialize state
     float x = init_x, y = init_y, theta = init_theta, v = init_v;
     float total_cost = 0.0f;
-    float dt = 0.01f;
-    float L = 0.33f;
     bool collision_detected = false;
     
     for(int t = 0; t < horizon; t++) {
@@ -50,6 +53,8 @@ __global__ void simulate_and_cost_kernel(
         if(collision_detected) {
             break;
         }
+
+        float step_cost = 0.0f;
         
         // Get control inputs (noise) with zero reference control
         int noise_idx = traj_id * horizon * 2 + t * 2;
@@ -59,14 +64,12 @@ __global__ void simulate_and_cost_kernel(
         float steering = ref_steering + d_noise[noise_idx];
         float accel = ref_accel + d_noise[noise_idx + 1];
         
-        // Kinematic bicycle model
         x += v * cosf(theta) * dt;
         y += v * sinf(theta) * dt;
-        theta += (v / L) * tanf(steering) * dt;
+        theta += (v / wheelbase) * tanf(steering) * dt;
         v += accel * dt;
-        
-        // Clamp velocity
-        v = fmaxf(-5.0f, fminf(v, 8.0f));
+
+        v = fmaxf(min_vel, fminf(v, max_vel));
         
         // Store state
         int state_idx = traj_id * horizon * 4 + t * 4;
@@ -75,17 +78,14 @@ __global__ void simulate_and_cost_kernel(
         d_states[state_idx + 2] = theta;
         d_states[state_idx + 3] = v;
         
-        // Compute cost
-        float step_cost = 0.0f;
-        
-        // Collision detection with early termination
-        if(x < -5.0f || x > 5.0f || y < -5.0f || y > 5.0f) {
-            total_cost += W_COLLISION * 10000.0f;  // Huge penalty
+        // collision detection with early termination
+        if(x < bounds_x_min || x > bounds_x_max || y < bounds_y_min || y > bounds_y_max) {
+            total_cost += W_COLLISION * 10000.0f;  // big penalty for collision
             collision_detected = true;
             break;
         }
         
-        // Compute centerline distance at THIS timestep
+        // compute centerline distance at THIS timestep
         float min_centerline_dist = 1e6f;
         if(centerline_size > 0) {
             for(int i = 0; i < centerline_size; i++) {
@@ -103,7 +103,7 @@ __global__ void simulate_and_cost_kernel(
         step_cost += W_TRACK * min_centerline_dist;
         
         // Speed reward
-        step_cost += W_SPEED * (8.0f - v);
+        step_cost += W_SPEED * (max_vel - v);
         
         total_cost += step_cost;
     }
@@ -112,7 +112,7 @@ __global__ void simulate_and_cost_kernel(
     d_collision_flags[traj_id] = collision_detected;
 }
 
-// Allocate GPU memory
+// alloc gpu mem
 device_trajectories allocate_device_memory(int centerline_size) {
     device_trajectories dev;
     size_t noise_size = NUM_TRAJECTORIES * PREDICTION_HORIZON * 2 * sizeof(float);
@@ -121,12 +121,25 @@ device_trajectories allocate_device_memory(int centerline_size) {
     size_t flags_size = NUM_TRAJECTORIES * sizeof(bool);
     size_t centerline_size_bytes = centerline_size * sizeof(float);
     
-    cudaMalloc(&dev.d_noise, noise_size);
-    cudaMalloc(&dev.d_states, states_size);
-    cudaMalloc(&dev.d_costs, costs_size);
-    cudaMalloc(&dev.d_collision_flags, flags_size);
-    cudaMalloc(&dev.d_centerline_x, centerline_size_bytes);
-    cudaMalloc(&dev.d_centerline_y, centerline_size_bytes);
+    cudaError_t err;
+    
+    err = cudaMalloc(&dev.d_noise, noise_size);
+    if(err != cudaSuccess) printf("CUDA malloc failed for d_noise: %s\n", cudaGetErrorString(err));
+    
+    err = cudaMalloc(&dev.d_states, states_size);
+    if(err != cudaSuccess) printf("CUDA malloc failed for d_states: %s\n", cudaGetErrorString(err));
+    
+    err = cudaMalloc(&dev.d_costs, costs_size);
+    if(err != cudaSuccess) printf("CUDA malloc failed for d_costs: %s\n", cudaGetErrorString(err));
+    
+    err = cudaMalloc(&dev.d_collision_flags, flags_size);
+    if(err != cudaSuccess) printf("CUDA malloc failed for d_collision_flags: %s\n", cudaGetErrorString(err));
+    
+    err = cudaMalloc(&dev.d_centerline_x, centerline_size_bytes);
+    if(err != cudaSuccess) printf("CUDA malloc failed for d_centerline_x: %s\n", cudaGetErrorString(err));
+    
+    err = cudaMalloc(&dev.d_centerline_y, centerline_size_bytes);
+    if(err != cudaSuccess) printf("CUDA malloc failed for d_centerline_y: %s\n", cudaGetErrorString(err));
     
     return dev;
 }
@@ -146,6 +159,7 @@ void run_gpu_pipeline(device_trajectories& dev, carState state, int centerline_s
     // Generate noise
     int blocks = (NUM_TRAJECTORIES * PREDICTION_HORIZON * 2 + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
     generate_noise_kernel<<<blocks, THREADS_PER_BLOCK>>>(dev.d_noise, NUM_TRAJECTORIES, PREDICTION_HORIZON);
+    cudaDeviceSynchronize();
     
     // Simulate and calculate costs
     blocks = (NUM_TRAJECTORIES + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
@@ -158,6 +172,9 @@ void run_gpu_pipeline(device_trajectories& dev, carState state, int centerline_s
         dev.d_centerline_x,
         dev.d_centerline_y,
         centerline_size,
+        dev.track_bounds_x_min, dev.track_bounds_x_max,
+        dev.track_bounds_y_min, dev.track_bounds_y_max,
+        DT, WHEELBASE, MAX_VELOCITY, MIN_VELOCITY,
         NUM_TRAJECTORIES,
         PREDICTION_HORIZON
     );

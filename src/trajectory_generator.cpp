@@ -16,19 +16,36 @@ using std::list, std::priority_queue, std::unordered_map, std::vector, std::pair
 
 // returns the costs of all of the trajectories in a max heap (using CUDA to run in parallel)
 all_trajectories generate_trajectories_and_costs(carState state) {
-    // alloc the gpu memory
-    device_trajectories dev = allocate_device_memory();
-
-    // run the gpu pipeline
-    run_gpu_pipeline(dev, state);
-
-    // copy results back here (CPU)
+    device_trajectories dev = allocate_device_memory(g_track_handler->get_centerline().size());
+    
+    // Copy track bounds
+    dev.track_bounds_x_min = g_track_handler->get_bounds_x_min();
+    dev.track_bounds_x_max = g_track_handler->get_bounds_x_max();
+    dev.track_bounds_y_min = g_track_handler->get_bounds_y_min();
+    dev.track_bounds_y_max = g_track_handler->get_bounds_y_max();
+    
+    // Copy centerline to GPU
+    const auto& centerline = g_track_handler->get_centerline();
+    float* h_centerline_x = new float[centerline.size()];
+    float* h_centerline_y = new float[centerline.size()];
+    
     float* h_costs = new float[NUM_TRAJECTORIES];
     float* h_noise = new float[NUM_TRAJECTORIES * PREDICTION_HORIZON * 2];
 
     cudaMemcpy(h_costs, dev.d_costs, NUM_TRAJECTORIES * sizeof(float), cudaMemcpyDeviceToHost);
     cudaMemcpy(h_noise, dev.d_noise, NUM_TRAJECTORIES * PREDICTION_HORIZON * 2 * sizeof(float), cudaMemcpyDeviceToHost);
 
+    for(size_t i = 0; i < centerline.size(); i++) {
+        h_centerline_x[i] = centerline[i].x;
+        h_centerline_y[i] = centerline[i].y;
+    }
+    
+    cudaMemcpy(dev.d_centerline_x, h_centerline_x, centerline.size() * sizeof(float), cudaMemcpyHostToDevice);
+    cudaMemcpy(dev.d_centerline_y, h_centerline_y, centerline.size() * sizeof(float), cudaMemcpyHostToDevice);
+    
+    delete[] h_centerline_x;
+    delete[] h_centerline_y;
+    
     // put into our structs
     all_trajectories result;
     result.trajs.resize(NUM_TRAJECTORIES);
