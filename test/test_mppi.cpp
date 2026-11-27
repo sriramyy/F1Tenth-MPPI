@@ -332,5 +332,116 @@ TEST(MPPITest, RosFunctionsCommandPublishing) {
         valid_traj.input.resize(PREDICTION_HORIZON, {0.15f, 1.0f});
         EXPECT_TRUE(ros_iface.execute_trajectory(valid_traj));
     }
-    rclcpp::shutdown();
+}
+
+// Test 15: Real Spielberg_map.csv loading and full-horizon cornering rollout
+TEST(MPPITest, SpielbergMapCorneringRollout) {
+    const std::string csv_file = "/ros2_ws/src/F1Tenth-MPPI/maps/Spielberg_map.csv";
+    const std::string yaml_file = "/ros2_ws/src/F1Tenth-MPPI/maps/Spielberg_map.yaml";
+
+    TrackHandler handler(csv_file, yaml_file);
+    const auto& cl = handler.get_centerline();
+    ASSERT_GT(cl.size(), 500u);
+
+    g_track_handler = &handler;
+
+    // Place car 0.5m off centerline entering corner at waypoint 180 moving at 5.0 m/s
+    size_t idx = 180;
+    float heading = std::atan2(cl[idx + 1].y - cl[idx].y, cl[idx + 1].x - cl[idx].x);
+    float nx = -std::sin(heading);
+    float ny = std::cos(heading);
+    carState corner_state{cl[idx].x + nx * 0.5f, cl[idx].y + ny * 0.5f, heading, 5.0f};
+
+    all_trajectories all = generate_trajectories_and_costs(corner_state);
+    trajectory best = get_average_trajectory(all);
+
+    ASSERT_EQ(best.input.size(), static_cast<size_t>(PREDICTION_HORIZON));
+    bool has_nonzero_later_step = false;
+    for (int t = 0; t < PREDICTION_HORIZON; ++t) {
+        EXPECT_TRUE(std::isfinite(best.input[t].steering));
+        EXPECT_TRUE(std::isfinite(best.input[t].acceleration));
+        if (t > 0 && (std::fabs(best.input[t].steering) > 1e-5f || std::fabs(best.input[t].acceleration) > 1e-5f)) {
+            has_nonzero_later_step = true;
+        }
+    }
+    EXPECT_TRUE(has_nonzero_later_step);
+
+    g_track_handler = nullptr;
+}
+
+// Test 16: Closed-loop 15-step tracking test on Spielberg_map.csv
+TEST(MPPITest, ClosedLoopMultiStepTracking) {
+    const std::string csv_file = "/ros2_ws/src/F1Tenth-MPPI/maps/Spielberg_map.csv";
+    const std::string yaml_file = "/ros2_ws/src/F1Tenth-MPPI/maps/Spielberg_map.yaml";
+
+    TrackHandler handler(csv_file, yaml_file);
+    const auto& cl = handler.get_centerline();
+    g_track_handler = &handler;
+
+    size_t idx = 50; // Straight-to-bend section
+    float heading = std::atan2(cl[idx + 1].y - cl[idx].y, cl[idx + 1].x - cl[idx].x);
+    float nx = -std::sin(heading);
+    float ny = std::cos(heading);
+
+    // Start 0.6m off the centerline
+    carState state{cl[idx].x + nx * 0.6f, cl[idx].y + ny * 0.6f, heading, 3.0f};
+    float initial_err = handler.get_centerline_distance(state.x, state.y);
+    EXPECT_GT(initial_err, 0.4f);
+
+    // Run 15 closed-loop control iterations (~0.75 seconds of driving)
+    for (int step = 0; step < 15; ++step) {
+        all_trajectories all = generate_trajectories_and_costs(state);
+        trajectory best = get_average_trajectory(all);
+        ASSERT_FALSE(best.input.empty());
+
+        float steer = best.input[0].steering;
+        float accel = best.input[0].acceleration;
+
+        state.x += state.v * std::cos(state.theta) * DT;
+        state.y += state.v * std::sin(state.theta) * DT;
+        state.theta += (state.v / WHEELBASE) * std::tan(steer) * DT;
+        state.v = std::fmax(MIN_VELOCITY, std::fmin(state.v + accel * DT, MAX_VELOCITY));
+    }
+
+    float final_err = handler.get_centerline_distance(state.x, state.y);
+    EXPECT_LT(final_err, initial_err); // Car actively converged closer to the centerline
+
+    g_track_handler = nullptr;
+}
+
+// Test 17: Verify actual ROS 2 message reception on the published drive topic
+TEST(MPPITest, RosTopicSubscriberEndToEnd) {
+    if (!rclcpp::ok()) {
+        rclcpp::init(0, nullptr);
+    }
+    {
+        rosFunctions ros_iface;
+        auto sub_node = std::make_shared<rclcpp::Node>("mppi_test_listener");
+
+        bool msg_received = false;
+        double rx_linear_x = 0.0;
+        double rx_angular_z = 0.0;
+
+        auto sub = sub_node->create_subscription<geometry_msgs::msg::Twist>(
+            "cmd_vel", 10,
+            [&](const geometry_msgs::msg::Twist::SharedPtr msg) {
+                msg_received = true;
+                rx_linear_x = msg->linear.x;
+                rx_angular_z = msg->angular.z;
+            });
+
+        trajectory valid_traj;
+        valid_traj.input.resize(PREDICTION_HORIZON, {-0.18f, 1.25f});
+        for (int attempt = 0; attempt < 25 && !msg_received; ++attempt) {
+            EXPECT_TRUE(ros_iface.execute_trajectory(valid_traj));
+            rclcpp::spin_some(sub_node);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        EXPECT_TRUE(msg_received);
+        EXPECT_NEAR(rx_angular_z, -0.18, 1e-4);
+        EXPECT_TRUE(std::isfinite(rx_linear_x));
+    }
+    if (rclcpp::ok()) {
+        rclcpp::shutdown();
+    }
 }
