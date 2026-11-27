@@ -1,3 +1,4 @@
+#include "track_handler.h"
 #include "trajectory_sim.cuh"
 #include "mppi_node.h"
 #include <curand_kernel.h>

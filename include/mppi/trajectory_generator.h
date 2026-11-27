@@ -1,25 +1,32 @@
 #pragma once
 
-#include "ros_functions.h"
+#include <vector>
+#include <queue>
+#include <utility>
 
-//
+struct carState {
+    float x;
+    float y;
+    float theta;
+    float v;
+};
+
 struct trajectory {
     struct control_input {
         float steering;
         float acceleration;
     };
 
-    vector<control_input> input; // control input at EACH timestep
+    std::vector<control_input> input; // control input at EACH timestep
     float cost;
 };
 
-// contains all trajectories in a hashamp indexed by cost and a max heap of the costs
 struct all_trajectories {
-    priority_queue<pair<float,int>> costs; // max heap: (cost, trajectory index)
-    vector<trajectory> trajs;    // stored based on index
+    std::priority_queue<std::pair<float, int>> costs; // max heap: (cost, trajectory index)
+    std::vector<trajectory> trajs;                    // stored based on index
 };
 
-// main funciton that runs the CUDA processes and returns all of the generated trajectories along with their costs
+// main function that runs the CUDA processes and returns all generated trajectories along with their costs
 all_trajectories generate_trajectories_and_costs(carState state);
 
 // helper functions

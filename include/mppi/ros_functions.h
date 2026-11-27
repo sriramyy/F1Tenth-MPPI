@@ -9,13 +9,6 @@
 #include <memory>
 #include <mutex>
 
-struct carState {
-    float x;
-    float y;
-    float theta;
-    float v;
-};
-
 class rosFunctions {
 private:
     std::shared_ptr<rclcpp::Node> node_;

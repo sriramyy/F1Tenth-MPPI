@@ -1,5 +1,6 @@
 #pragma once
-#include "ros_functions.h"
+#include "trajectory_generator.h"
+#include "sensor_msgs/msg/laser_scan.hpp"
 #include <vector>
 #include <Eigen/Dense>
 

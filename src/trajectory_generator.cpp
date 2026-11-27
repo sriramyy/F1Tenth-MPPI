@@ -1,3 +1,5 @@
+#include "track_handler.h"
+extern TrackHandler* g_track_handler;
 #include <iostream>
 #include "trajectory_generator.h"
 #include "mppi_node.h"

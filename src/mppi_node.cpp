@@ -1,9 +1,9 @@
+#include <cstdio>
 #include "mppi_node.h"
 #include "trajectory_generator.h"
 #include "track_handler.h"
 #include "ros_functions.h"
 #include <chrono>
-#include <format>
 #include <thread>
 
 TrackHandler* g_track_handler = nullptr;
@@ -48,10 +48,11 @@ int main(int argc, char* argv[]) {
                     gen_end - gen_start
                 ).count();
                 
-                ros.print(std::format(
-                    "gen complete, took {}ms for {} trajectories", 
-                    gen_ms, NUM_TRAJECTORIES
-                ));
+                char gen_buf[128];
+                std::snprintf(gen_buf, sizeof(gen_buf),
+                    "gen complete, took %ldms for %d trajectories",
+                    static_cast<long>(gen_ms), NUM_TRAJECTORIES);
+                ros.print(gen_buf);
                 
                 trajectory_index = 0;
             }
@@ -61,12 +62,13 @@ int main(int argc, char* argv[]) {
             single_step.input[0] = current_trajectory.input[trajectory_index];
             ros.execute_trajectory(single_step);
             
-            ros.print(std::format(
-                "exec step {}/{}: steering={:.3f}, accel={:.3f}",
+            char step_buf[128];
+            std::snprintf(step_buf, sizeof(step_buf),
+                "exec step %d/%d: steering=%.3f, accel=%.3f",
                 trajectory_index, PREDICTION_HORIZON,
                 single_step.input[0].steering,
-                single_step.input[0].acceleration
-            ));
+                single_step.input[0].acceleration);
+            ros.print(step_buf);
             
             trajectory_index++;
             last_execution = now;

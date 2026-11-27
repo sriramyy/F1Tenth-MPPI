@@ -22,8 +22,6 @@ const int TOP_TRAJECTORIES_NUM {50}; // number of trajectories to choose when av
 
 const float DT {0.01f};           // Timestep duration (seconds)
 const float WHEELBASE {0.33f};    // F1TENTH wheelbase (meters)
-const float MAX_VELOCITY {8.0f};
-const float MIN_VELOCITY {-5.0f};
 
 // map configuration
 const std::string MAP_NAME {"Spielberg_map"};
@@ -33,4 +31,3 @@ const std::string MAP_YAML_FILE {MAP_DIR + MAP_NAME + ".yaml"};
 const std::string MAP_PNG_FILE  {MAP_DIR + MAP_NAME + ".png"};
 const std::string MAP_CENTERLINE_FILE {MAP_DIR + MAP_NAME + ".csv"};
 
-int main();

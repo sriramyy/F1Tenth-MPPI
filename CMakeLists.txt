@@ -1,25 +1,63 @@
-project(mppi)
+cmake_minimum_required(VERSION 3.16)
+project(mppi LANGUAGES CXX CUDA)
 
-find_package(CUDA REQUIRED)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CUDA_STANDARD 14)
+set(CMAKE_CUDA_EXTENSIONS OFF)
+string(APPEND CMAKE_CUDA_FLAGS " -std=c++17")
+set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+
+find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(Eigen3 REQUIRED)
+find_package(yaml-cpp REQUIRED)
 
-add_executable(mppi_node
-    src/mppi_node.cpp
+set(MPPI_COMMON_SOURCES
     src/trajectory_generator.cpp
     src/trajectory_sim.cu
     src/ros_functions.cpp
     src/track_handler.cpp
+    src/scan_matcher.cpp
 )
 
-ament_target_dependencies(mppi_node
+set(MPPI_INCLUDE_DIRS
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/mppi
+    ${EIGEN3_INCLUDE_DIR}
+    /usr/local/cuda/include
+    /usr/local/cuda/include
+)
+
+set(MPPI_ROS_DEPS
     rclcpp
     geometry_msgs
     nav_msgs
+    sensor_msgs
 )
 
-target_include_directories(mppi_node PRIVATE include)
-target_link_libraries(mppi_node ${CUDA_LIBRARIES} yaml-cpp)
+# Main ROS 2 MPPI node
+add_executable(mppi_node
+    src/mppi_node.cpp
+    ${MPPI_COMMON_SOURCES}
+)
+target_include_directories(mppi_node PRIVATE ${MPPI_INCLUDE_DIRS})
+ament_target_dependencies(mppi_node ${MPPI_ROS_DEPS})
+target_link_libraries(mppi_node yaml-cpp)
 
-find_package(yaml-cpp REQUIRED)
+# Unit test suite
+if(BUILD_TESTING)
+    find_package(ament_cmake_gtest REQUIRED)
+    ament_add_gtest(mppi_test
+        test/test_mppi.cpp
+        ${MPPI_COMMON_SOURCES}
+    )
+    target_include_directories(mppi_test PRIVATE ${MPPI_INCLUDE_DIRS})
+    ament_target_dependencies(mppi_test ${MPPI_ROS_DEPS})
+    target_link_libraries(mppi_test yaml-cpp)
+endif()
+
+ament_package()
