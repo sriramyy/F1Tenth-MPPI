@@ -12,31 +12,51 @@ extern TrackHandler* g_track_handler;
 
 using std::list, std::priority_queue, std::unordered_map, std::vector, std::pair;
 
+namespace {
+    device_trajectories g_dev{};
+    bool g_dev_initialized = false;
+    size_t g_cached_centerline_size = 0;
+    const TrackHandler* g_cached_handler = nullptr;
+}
+
+void free_persistent_device_memory() {
+    if (g_dev_initialized) {
+        free_device_memory(g_dev);
+        g_dev_initialized = false;
+        g_cached_centerline_size = 0;
+        g_cached_handler = nullptr;
+    }
+}
+
 // Returns the top lowest-cost trajectories in a max-heap (using CUDA in parallel)
 all_trajectories generate_trajectories_and_costs(carState state) {
     const auto& centerline = g_track_handler->get_centerline();
-    device_trajectories dev = allocate_device_memory(centerline.size());
 
-    // Copy track bounds
-    dev.track_bounds_x_min = g_track_handler->get_bounds_x_min();
-    dev.track_bounds_x_max = g_track_handler->get_bounds_x_max();
-    dev.track_bounds_y_min = g_track_handler->get_bounds_y_min();
-    dev.track_bounds_y_max = g_track_handler->get_bounds_y_max();
+    // Allocate device buffers and upload static track data only when map changes
+    if (!g_dev_initialized || g_cached_handler != g_track_handler || g_cached_centerline_size != centerline.size()) {
+        free_persistent_device_memory();
+        g_dev = allocate_device_memory(centerline.size());
+        g_dev.track_bounds_x_min = g_track_handler->get_bounds_x_min();
+        g_dev.track_bounds_x_max = g_track_handler->get_bounds_x_max();
+        g_dev.track_bounds_y_min = g_track_handler->get_bounds_y_min();
+        g_dev.track_bounds_y_max = g_track_handler->get_bounds_y_max();
 
-    // 1. Copy centerline to GPU first
-    float* h_centerline_x = new float[centerline.size()];
-    float* h_centerline_y = new float[centerline.size()];
-    for(size_t i = 0; i < centerline.size(); i++) {
-        h_centerline_x[i] = centerline[i].x;
-        h_centerline_y[i] = centerline[i].y;
+        std::vector<float> h_centerline_x(centerline.size());
+        std::vector<float> h_centerline_y(centerline.size());
+        for (size_t i = 0; i < centerline.size(); i++) {
+            h_centerline_x[i] = centerline[i].x;
+            h_centerline_y[i] = centerline[i].y;
+        }
+        cudaMemcpy(g_dev.d_centerline_x, h_centerline_x.data(), centerline.size() * sizeof(float), cudaMemcpyHostToDevice);
+        cudaMemcpy(g_dev.d_centerline_y, h_centerline_y.data(), centerline.size() * sizeof(float), cudaMemcpyHostToDevice);
+
+        g_dev_initialized = true;
+        g_cached_centerline_size = centerline.size();
+        g_cached_handler = g_track_handler;
     }
-    cudaMemcpy(dev.d_centerline_x, h_centerline_x, centerline.size() * sizeof(float), cudaMemcpyHostToDevice);
-    cudaMemcpy(dev.d_centerline_y, h_centerline_y, centerline.size() * sizeof(float), cudaMemcpyHostToDevice);
-    delete[] h_centerline_x;
-    delete[] h_centerline_y;
 
-    // 2. Launch CUDA noise generation and trajectory rollout + cost kernels
-    run_gpu_pipeline(dev, state, centerline.size());
+    // Launch CUDA noise generation and trajectory rollout + cost kernels
+    run_gpu_pipeline(g_dev, state, centerline.size());
 
     // 3. Copy evaluated costs and sampled noise back to host
     float* h_costs = new float[NUM_TRAJECTORIES];
@@ -66,7 +86,7 @@ all_trajectories generate_trajectories_and_costs(carState state) {
 
     delete[] h_costs;
     delete[] h_noise;
-    free_device_memory(dev);
+    delete[] h_states;
 
     return result;
 }

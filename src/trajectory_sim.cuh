@@ -5,8 +5,8 @@
 // Constants for GPU
 #define THREADS_PER_BLOCK 256
 
-const float MAX_VELOCITY {8.0f};
-const float MIN_VELOCITY {-5.0f};
+const float MAX_VELOCITY {2.0f};
+const float MIN_VELOCITY {-1.0f};
 
 
 // Device memory structures
@@ -46,4 +46,5 @@ __global__ void simulate_and_cost_kernel(
 // Wrapper functions
 device_trajectories allocate_device_memory(int centerline_size);
 void free_device_memory(device_trajectories& dev);
+void free_persistent_device_memory();
 void run_gpu_pipeline(device_trajectories& dev, carState state, int centerline_size);
