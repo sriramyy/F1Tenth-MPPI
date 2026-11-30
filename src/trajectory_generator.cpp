@@ -28,11 +28,10 @@ void free_persistent_device_memory() {
     }
 }
 
-// Returns the top lowest-cost trajectories in a max-heap (using CUDA in parallel)
+// returns the costs of all of the trajectories in a max heap (using CUDA in parallel)
 all_trajectories generate_trajectories_and_costs(carState state) {
     const auto& centerline = g_track_handler->get_centerline();
 
-    // Allocate device buffers and upload static track data only when map changes
     if (!g_dev_initialized || g_cached_handler != g_track_handler || g_cached_centerline_size != centerline.size()) {
         free_persistent_device_memory();
         g_dev = allocate_device_memory(centerline.size());
@@ -55,14 +54,13 @@ all_trajectories generate_trajectories_and_costs(carState state) {
         g_cached_handler = g_track_handler;
     }
 
-    // Launch CUDA noise generation and trajectory rollout + cost kernels
+    // 2. Launch CUDA noise generation and trajectory rollout + cost kernels
     run_gpu_pipeline(g_dev, state, centerline.size());
 
-    // 3. Copy evaluated costs and sampled noise back to host
     float* h_costs = new float[NUM_TRAJECTORIES];
     float* h_noise = new float[NUM_TRAJECTORIES * PREDICTION_HORIZON * 2];
-    cudaMemcpy(h_costs, dev.d_costs, NUM_TRAJECTORIES * sizeof(float), cudaMemcpyDeviceToHost);
-    cudaMemcpy(h_noise, dev.d_noise, NUM_TRAJECTORIES * PREDICTION_HORIZON * 2 * sizeof(float), cudaMemcpyDeviceToHost);
+    cudaMemcpy(h_costs, g_dev.d_costs, NUM_TRAJECTORIES * sizeof(float), cudaMemcpyDeviceToHost);
+    cudaMemcpy(h_noise, g_dev.d_noise, NUM_TRAJECTORIES * PREDICTION_HORIZON * 2 * sizeof(float), cudaMemcpyDeviceToHost);
 
     // 4. Populate structs and maintain a bounded max-heap of the TOP_TRAJECTORIES_NUM lowest costs
     all_trajectories result;
@@ -86,7 +84,6 @@ all_trajectories generate_trajectories_and_costs(carState state) {
 
     delete[] h_costs;
     delete[] h_noise;
-    delete[] h_states;
 
     return result;
 }
