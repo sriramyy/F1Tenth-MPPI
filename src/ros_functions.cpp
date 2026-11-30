@@ -1,4 +1,6 @@
 #include "ros_functions.h"
+#include "mppi_node.h"
+#include "trajectory_sim.cuh"
 #include <cmath>
 
 rosFunctions::rosFunctions() {
