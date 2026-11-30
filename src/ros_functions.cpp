@@ -2,14 +2,15 @@
 #include "mppi_node.h"
 #include "trajectory_sim.cuh"
 #include <cmath>
+#include "trajectory_sim.cuh"
+#include <algorithm>
 
 rosFunctions::rosFunctions() {
     // Initialize ROS 2 node
     node_ = std::make_shared<rclcpp::Node>("mppi_controller");
     
     // Create publisher for velocity commands
-    drive_pub_ = this - 
-    >create_publisher<ackermann_msgs::msg::AckermannDriveStamped>("/drive", 10);
+    drive_pub_ = node_->create_publisher<ackermann_msgs::msg::AckermannDriveStamped>("/drive", 10);
     
     // Create subscriber for odometry (car state)
     odom_sub_ = node_->create_subscription<nav_msgs::msg::Odometry>(
@@ -69,7 +70,7 @@ bool rosFunctions::execute_trajectory(trajectory traj) {
     
     ackermann_msgs::msg::AckermannDriveStamped msg;
 
-    msg.header.stamp = this->now();
+    msg.header.stamp = node_->now();
     msg.header.frame_id = "base_link";
     msg.drive.steering_angle = traj.input[0].steering;
     msg.drive.speed = std::clamp(
