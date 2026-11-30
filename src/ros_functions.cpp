@@ -6,9 +6,8 @@ rosFunctions::rosFunctions() {
     node_ = std::make_shared<rclcpp::Node>("mppi_controller");
     
     // Create publisher for velocity commands
-    cmd_vel_pub_ = node_->create_publisher<geometry_msgs::msg::Twist>(
-        "/cmd_vel", 10
-    );
+    drive_pub_ = this - 
+    >create_publisher<ackermann_msgs::msg::AckermannDriveStamped>("/drive", 10);
     
     // Create subscriber for odometry (car state)
     odom_sub_ = node_->create_subscription<nav_msgs::msg::Odometry>(
@@ -66,11 +65,18 @@ bool rosFunctions::execute_trajectory(trajectory traj) {
         return false;
     }
     
-    auto cmd = geometry_msgs::msg::Twist();
-    cmd.linear.x = traj.input[0].acceleration;   // Forward velocity
-    cmd.angular.z = traj.input[0].steering;      // Steering angle
+    ackermann_msgs::msg::AckermannDriveStamped msg;
+
+    msg.header.stamp = this->now();
+    msg.header.frame_id = "base_link";
+    msg.drive.steering_angle = traj.input[0].steering;
+    msg.drive.speed = std::clamp(
+        current_state_.v + traj.input[0].acceleration * DT,
+        MIN_VELOCITY,
+        MAX_VELOCITY
+    );
     
-    cmd_vel_pub_->publish(cmd);
+    drive_pub_->publish(msg);
     
     RCLCPP_DEBUG(node_->get_logger(), 
         "Executed control: accel=%.3f, steering=%.3f",

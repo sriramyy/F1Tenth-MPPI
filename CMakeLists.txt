@@ -13,6 +13,7 @@ find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(ackermann_msgs REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(yaml-cpp REQUIRED)
 
@@ -37,6 +38,7 @@ set(MPPI_ROS_DEPS
     geometry_msgs
     nav_msgs
     sensor_msgs
+    ackermann_msgs
 )
 
 # Main ROS 2 MPPI node
