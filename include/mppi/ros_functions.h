@@ -2,7 +2,6 @@
 
 #include "trajectory_generator.h"
 #include "rclcpp/rclcpp.hpp"
-#include "geometry_msgs/msg/twist.hpp"
 #include "nav_msgs/msg/odometry.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
 #include <ackermann_msgs/msg/ackermann_drive_stamped.hpp>

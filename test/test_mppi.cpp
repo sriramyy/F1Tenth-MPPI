@@ -336,8 +336,8 @@ TEST(MPPITest, RosFunctionsCommandPublishing) {
 
 // Test 15: Real Spielberg_map.csv loading and full-horizon cornering rollout
 TEST(MPPITest, SpielbergMapCorneringRollout) {
-    const std::string csv_file = "/ros2_ws/src/F1Tenth-MPPI/maps/Spielberg_map.csv";
-    const std::string yaml_file = "/ros2_ws/src/F1Tenth-MPPI/maps/Spielberg_map.yaml";
+    const std::string csv_file = "/home/f1tenth/f1tenth_ws/src/F1Tenth-MPPI/maps/Spielberg_map.csv";
+    const std::string yaml_file = "/home/f1tenth/f1tenth_ws/src/F1Tenth-MPPI/maps/Spielberg_map.yaml";
 
     TrackHandler handler(csv_file, yaml_file);
     const auto& cl = handler.get_centerline();
@@ -371,8 +371,8 @@ TEST(MPPITest, SpielbergMapCorneringRollout) {
 
 // Test 16: Closed-loop 15-step tracking test on Spielberg_map.csv
 TEST(MPPITest, ClosedLoopMultiStepTracking) {
-    const std::string csv_file = "/ros2_ws/src/F1Tenth-MPPI/maps/Spielberg_map.csv";
-    const std::string yaml_file = "/ros2_ws/src/F1Tenth-MPPI/maps/Spielberg_map.yaml";
+    const std::string csv_file = "/home/f1tenth/f1tenth_ws/src/F1Tenth-MPPI/maps/Spielberg_map.csv";
+    const std::string yaml_file = "/home/f1tenth/f1tenth_ws/src/F1Tenth-MPPI/maps/Spielberg_map.yaml";
 
     TrackHandler handler(csv_file, yaml_file);
     const auto& cl = handler.get_centerline();

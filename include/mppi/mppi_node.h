@@ -5,7 +5,7 @@
 
 // ------------------------ CONSTANTS ------------------------ //
 const int PREDICTION_HORIZON {50};    // time steps into the future each prediction horizon is
-const int NUM_TRAJECTORIES   {1000};  // number of trajectories to generate for each prediction horizon
+const int NUM_TRAJECTORIES   {500};  // number of trajectories to generate for each prediction horizon
 
 // sigma random functions when generating trajectories 
 const float RANDOM_ACCEL    {0.5};      // sigma for acceleration random generation
@@ -18,9 +18,9 @@ const float W_CONTROL    {0.5};
 const float W_SPEED      {5.0};
 
 // trajectory averaging
-const int TOP_TRAJECTORIES_NUM {50}; // number of trajectories to choose when averaging the final trajectory
+const int TOP_TRAJECTORIES_NUM {25}; // number of trajectories to choose when averaging the final trajectory
 
-const float DT {0.01f};           // Timestep duration (seconds)
+const float DT {0.02f};           // Timestep duration (seconds)
 const float WHEELBASE {0.33f};    // F1TENTH wheelbase (meters)
 
 // map configuration
