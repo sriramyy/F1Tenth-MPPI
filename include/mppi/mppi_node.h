@@ -24,7 +24,7 @@ const float DT {0.02f};           // Timestep duration (seconds)
 const float WHEELBASE {0.33f};    // F1TENTH wheelbase (meters)
 
 // map configuration
-const std::string MAP_NAME {"Spielberg_map"};
+const std::string MAP_NAME {"gar_maeb"};
 const std::string MAP_DIR  {"maps/"};
 // should not need to change these, only change the above two configs
 const std::string MAP_YAML_FILE {MAP_DIR + MAP_NAME + ".yaml"};
