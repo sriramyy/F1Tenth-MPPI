@@ -130,11 +130,15 @@ bool rosFunctions::execute_trajectory(trajectory traj) {
     msg.header.stamp = node_->now();
     msg.header.frame_id = "base_link";
     msg.drive.steering_angle = traj.input[0].steering;
-    msg.drive.speed = std::clamp(
-        current_state_.v + traj.input[0].acceleration * DT,
-        MIN_VELOCITY,
-        MAX_VELOCITY
-    );
+    float target_v = current_state_.v;
+    int lookahead_steps = std::min<int>(15, traj.input.size());
+    for (int i = 0; i < lookahead_steps; ++i) {
+        target_v += traj.input[i].acceleration * DT;
+    }
+    if (target_v > 0.01f && target_v < 0.5f) {
+        target_v = 0.5f; // Overcome VESC static friction deadband
+    }
+    msg.drive.speed = std::clamp(target_v, MIN_VELOCITY, MAX_VELOCITY);
     
     drive_pub_->publish(msg);
     

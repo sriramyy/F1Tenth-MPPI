@@ -24,27 +24,23 @@ carState ScanMatcher::update(const carState& odometry_estimate, const LaserScan&
                 float error = 0.0f;
                 
                 // Calculate error between transformed current scan and previous scan
-                for(size_t i = 0; i < current_scan.ranges.size(); i++) {
+                for(size_t i = 0; i < current_scan.ranges.size(); i += 15) {
+                    if(!std::isfinite(current_scan.ranges[i])) continue;
                     float angle = current_scan.angle_min + i * current_scan.angle_increment;
-                    
-                    // Transform current scan point
                     float x = current_scan.ranges[i] * cosf(angle);
                     float y = current_scan.ranges[i] * sinf(angle);
-                    
                     float x_transformed = (x + dx) * cosf(dtheta) - (y + dy) * sinf(dtheta);
                     float y_transformed = (x + dx) * sinf(dtheta) + (y + dy) * cosf(dtheta);
-                    
-                    // Find nearest point in previous scan
+
                     float min_dist = 1e6f;
-                    for(size_t j = 0; j < previous_scan_.ranges.size(); j++) {
+                    for(size_t j = 0; j < previous_scan_.ranges.size(); j += 15) {
+                        if(!std::isfinite(previous_scan_.ranges[j])) continue;
                         float prev_angle = previous_scan_.angle_min + j * previous_scan_.angle_increment;
                         float px = previous_scan_.ranges[j] * cosf(prev_angle);
                         float py = previous_scan_.ranges[j] * sinf(prev_angle);
-                        
                         float dx_p = x_transformed - px;
                         float dy_p = y_transformed - py;
-                        float dist = sqrtf(dx_p * dx_p + dy_p * dy_p);
-                        min_dist = fminf(min_dist, dist);
+                        min_dist = fminf(min_dist, sqrtf(dx_p * dx_p + dy_p * dy_p));
                     }
                     error += min_dist;
                 }
