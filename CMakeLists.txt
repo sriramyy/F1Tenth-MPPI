@@ -18,6 +18,8 @@ find_package(sensor_msgs REQUIRED)
 find_package(ackermann_msgs REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(yaml-cpp REQUIRED)
+find_package(tf2_ros REQUIRED)
+find_package(visualization_msgs REQUIRED)
 
 set(MPPI_COMMON_SOURCES
     src/trajectory_generator.cpp
@@ -41,6 +43,8 @@ set(MPPI_ROS_DEPS
     nav_msgs
     sensor_msgs
     ackermann_msgs
+    tf2_ros
+    visualization_msgs
 )
 
 # Main ROS 2 MPPI node
