@@ -29,6 +29,9 @@ rosFunctions::rosFunctions() {
     rollouts_pub_ = node_->create_publisher<visualization_msgs::msg::Marker>("/mppi/sampled_rollouts", 10);
     tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*node_);
 
+    tf_buffer_ = std::make_shared<tf2_ros::Buffer>(node_->get_clock());
+    tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
+
     scan_matcher_ = new ScanMatcher();
     current_state_ = {0.0f, 0.0f, 0.0f, 0.0f};
     odometry_estimate_ = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -123,7 +126,13 @@ bool rosFunctions::execute_trajectory(trajectory traj) {
 
     msg.header.stamp = node_->now();
     msg.header.frame_id = "base_link";
-    msg.drive.steering_angle = traj.input[0].steering;
+
+    static float prev_steer = 0.0f;
+    float raw_steer = std::clamp(traj.input[0].steering, -0.42f, 0.42f);
+    float smoothed_steer = 0.6f * raw_steer + 0.4f * prev_steer;
+    prev_steer += std::clamp(smoothed_steer - prev_steer, -0.14f, 0.14f);
+    msg.drive.steering_angle = prev_steer;
+    
     float target_v = current_state_.v;
     int lookahead_steps = std::min<int>(15, traj.input.size());
     for (int i = 0; i < lookahead_steps; ++i) {
@@ -147,6 +156,19 @@ bool rosFunctions::execute_trajectory(trajectory traj) {
 carState rosFunctions::get_current_car_state() {
     rclcpp::spin_some(node_);  // Process callbacks
     std::lock_guard<std::mutex> lock(state_mutex_);
+    try {
+        auto tf = tf_buffer_->lookupTransform("map", "base_link", tf2::TimePointZero);
+        current_state_.x = tf.transform.translation.x;
+        current_state_.y = tf.transform.translation.y;
+        double siny = 2.0 * (tf.transform.rotation.w * tf.transform.rotation.z +
+                             tf.transform.rotation.x * tf.transform.rotation.y);
+        double cosy = 1.0 - 2.0 * (tf.transform.rotation.y * tf.transform.rotation.y +
+                                   tf.transform.rotation.z * tf.transform.rotation.z);
+        current_state_.theta = std::atan2(siny, cosy);
+        current_state_.v = odometry_estimate_.v;
+    } catch (const tf2::TransformException&) {
+        current_state_ = odometry_estimate_;
+    }
     return current_state_;
 }
 
