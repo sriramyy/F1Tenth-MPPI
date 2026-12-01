@@ -108,15 +108,9 @@ void rosFunctions::odom_callback(const nav_msgs::msg::Odometry::SharedPtr msg) {
 }
 
 void rosFunctions::laser_callback(const sensor_msgs::msg::LaserScan::SharedPtr msg) {
-    LaserScan scan;
-    scan.ranges.assign(msg->ranges.begin(), msg->ranges.end());
-    scan.angle_min = msg->angle_min;
-    scan.angle_max = msg->angle_max;
-    scan.angle_increment = msg->angle_increment;
-    
+    (void)msg;
     std::lock_guard<std::mutex> lock(state_mutex_);
-    // Correct odometry with scan matching
-    current_state_ = scan_matcher_->update(odometry_estimate_, scan);
+    current_state_ = odometry_estimate_;
 }
 
 bool rosFunctions::execute_trajectory(trajectory traj) {
