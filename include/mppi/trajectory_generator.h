@@ -27,7 +27,7 @@ struct all_trajectories {
 };
 
 // main function that runs the CUDA processes and returns all generated trajectories along with their costs
-all_trajectories generate_trajectories_and_costs(carState state, const trajectory& prev_traj);
+all_trajectories generate_trajectories_and_costs(carState state, const trajectory& prev_traj = trajectory{});
 
 // helper functions
 trajectory get_average_trajectory(all_trajectories all);
