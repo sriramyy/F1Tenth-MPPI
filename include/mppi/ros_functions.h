@@ -14,8 +14,6 @@
 #include "tf2_ros/transform_broadcaster.h"
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "track_handler.h"
-#include "tf2_ros/buffer.h"
-#include "tf2_ros/transform_listener.h"
 
 class rosFunctions {
 private:
@@ -30,9 +28,6 @@ private:
     
     void odom_callback(const nav_msgs::msg::Odometry::SharedPtr msg);
     void laser_callback(const sensor_msgs::msg::LaserScan::SharedPtr msg);
-
-    std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
-    std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
 
 
     rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr centerline_pub_;

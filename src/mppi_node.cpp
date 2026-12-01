@@ -41,7 +41,6 @@ g_track_handler = new TrackHandler(MAP_CENTERLINE_FILE, MAP_YAML_FILE);
             // 2. Replan on every tick (receding-horizon MPPI)
             auto all_trajs = generate_trajectories_and_costs(state, current_trajectory);
             current_trajectory = get_average_trajectory(all_trajs);
-            
             auto gen_end = std::chrono::steady_clock::now();
             auto gen_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                 gen_end - gen_start

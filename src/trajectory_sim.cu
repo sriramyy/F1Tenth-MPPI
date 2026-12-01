@@ -45,7 +45,6 @@ __global__ void simulate_and_cost_kernel(
     float total_cost = 0.0f;
     bool collision_detected = false;
     
-    float prev_steering = d_ref_steering[0];
     for(int t = 0; t < horizon; t++) {
         if(collision_detected) break;
 
@@ -75,7 +74,6 @@ __global__ void simulate_and_cost_kernel(
         }
         
         float min_centerline_dist = 1e6f;
-        float wall_penalty = 0.0f;
         if(centerline_size > 0) {
             for(int i = 0; i < centerline_size; i++) {
                 float dx = x - d_centerline_x[i];
@@ -85,23 +83,19 @@ __global__ void simulate_and_cost_kernel(
             }
             // Enforce inner & outer cardboard wall corridor (0.45m half-width)
             if(min_centerline_dist > 0.45f) {
-                float excess = min_centerline_dist - 0.45f;
-                wall_penalty = 500.0f * excess + 100.0f;
+                total_cost += W_COLLISION * 10000.0f;
+                collision_detected = true;
+                break;
             }
-        } else {
-            min_centerline_dist = 0.0f;
         }
         
         float step_cost = 0.0f;
         step_cost += W_CONTROL * (fabsf(steering) + fabsf(accel));
-        step_cost += 2.0f * fabsf(steering - prev_steering);
         step_cost += W_TRACK * min_centerline_dist;
         step_cost += W_SPEED * (max_vel - v);
-        step_cost += wall_penalty;
         total_cost += step_cost;
-        prev_steering = steering;
     }
-
+    
     d_costs[traj_id] = total_cost;
     d_collision_flags[traj_id] = collision_detected;
 }

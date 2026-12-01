@@ -9,7 +9,7 @@ const int NUM_TRAJECTORIES   {500};  // number of trajectories to generate for e
 
 // sigma random functions when generating trajectories 
 const float RANDOM_ACCEL    {0.5};      // sigma for acceleration random generation
-const float RANDOM_STEERING {0.30};      // sigma for steering angle random generation
+const float RANDOM_STEERING {0.5};      // sigma for steering angle random generation
 
 // cost function weights
 const float W_COLLISION  {100.0};
