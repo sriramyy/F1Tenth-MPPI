@@ -5,7 +5,7 @@
 
 // ------------------------ CONSTANTS ------------------------ //
 const int PREDICTION_HORIZON {100};    // time steps into the future each prediction horizon is
-const int NUM_TRAJECTORIES   {500};  // number of trajectories to generate for each prediction horizon
+const int NUM_TRAJECTORIES   {250};  // number of trajectories to generate for each prediction horizon
 
 // sigma random functions when generating trajectories 
 const float RANDOM_ACCEL    {0.5};      // sigma for acceleration random generation

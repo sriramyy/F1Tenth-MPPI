@@ -18,13 +18,13 @@ carState ScanMatcher::update(const carState& odometry_estimate, const LaserScan&
     float best_dx = 0.0f, best_dy = 0.0f, best_dtheta = 0.0f;
     
     // Search over possible transformations
-    for(float dx = -0.1f; dx <= 0.1f; dx += 0.02f) {
-        for(float dy = -0.1f; dy <= 0.1f; dy += 0.02f) {
-            for(float dtheta = -0.1f; dtheta <= 0.1f; dtheta += 0.02f) {
+    for(float dx = -0.1f; dx <= 0.1f; dx += 0.04f) {
+        for(float dy = -0.1f; dy <= 0.1f; dy += 0.04f) {
+            for(float dtheta = -0.1f; dtheta <= 0.1f; dtheta += 0.04f) {
                 float error = 0.0f;
                 
                 // Calculate error between transformed current scan and previous scan
-                for(size_t i = 0; i < current_scan.ranges.size(); i += 15) {
+                for(size_t i = 0; i < current_scan.ranges.size(); i += 45) {
                     if(!std::isfinite(current_scan.ranges[i])) continue;
                     float angle = current_scan.angle_min + i * current_scan.angle_increment;
                     float x = current_scan.ranges[i] * cosf(angle);
