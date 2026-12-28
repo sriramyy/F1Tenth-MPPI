@@ -16,6 +16,7 @@ struct device_trajectories {
     bool* d_collision_flags;
     float* d_centerline_x;
     float* d_centerline_y;
+    float* d_centerline_width;  // per-point safe half-width
     float track_bounds_x_min;
     float track_bounds_x_max;
     float track_bounds_y_min;
@@ -34,6 +35,7 @@ __global__ void simulate_and_cost_kernel(
     float init_x, float init_y, float init_theta, float init_v,
     float* d_centerline_x,
     float* d_centerline_y,
+    float* d_centerline_width,
     int centerline_size,
     float bounds_x_min, float bounds_x_max,
     float bounds_y_min, float bounds_y_max,

@@ -10,6 +10,7 @@ extern TrackHandler* g_track_handler;
 #include <utility>
 #include "trajectory_sim.cuh"
 #include <cmath>
+#include <algorithm>
 
 using std::list, std::priority_queue, std::unordered_map, std::vector, std::pair;
 
@@ -43,13 +44,16 @@ all_trajectories generate_trajectories_and_costs(carState state, const trajector
 
         std::vector<float> h_centerline_x(centerline.size());
         std::vector<float> h_centerline_y(centerline.size());
+        std::vector<float> h_centerline_w(centerline.size());
         for (size_t i = 0; i < centerline.size(); i++) {
             h_centerline_x[i] = centerline[i].x;
             h_centerline_y[i] = centerline[i].y;
+            float min_side = std::min(centerline[i].left_width, centerline[i].right_width);
+            h_centerline_w[i] = std::max(0.20f, min_side - 0.15f);
         }
         cudaMemcpy(g_dev.d_centerline_x, h_centerline_x.data(), centerline.size() * sizeof(float), cudaMemcpyHostToDevice);
         cudaMemcpy(g_dev.d_centerline_y, h_centerline_y.data(), centerline.size() * sizeof(float), cudaMemcpyHostToDevice);
-
+        cudaMemcpy(g_dev.d_centerline_width, h_centerline_w.data(), centerline.size() * sizeof(float), cudaMemcpyHostToDevice);
         g_dev_initialized = true;
         g_cached_centerline_size = centerline.size();
         g_cached_handler = g_track_handler;

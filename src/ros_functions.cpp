@@ -66,10 +66,10 @@ void rosFunctions::publish_optimal_trajectory(const carState& state, const traje
 
     float x = state.x, y = state.y, theta = state.theta, v = state.v;
     for (const auto& u : best_traj.input) {
-        v = std::clamp(v + u.acceleration * DT, MIN_VELOCITY, MAX_VELOCITY);
         x += v * std::cos(theta) * DT;
         y += v * std::sin(theta) * DT;
         theta += (v / WHEELBASE) * std::tan(u.steering) * DT;
+        v = std::clamp(v + u.acceleration * DT, MIN_VELOCITY, MAX_VELOCITY);
 
         geometry_msgs::msg::PoseStamped pose;
         pose.header = opt_path.header;
@@ -97,6 +97,11 @@ void rosFunctions::odom_callback(const nav_msgs::msg::Odometry::SharedPtr msg) {
     odometry_estimate_.theta = std::atan2(siny_cosp, cosy_cosp);
 
     current_state_ = odometry_estimate_;
+    has_odom_ = true;
+}
+
+bool rosFunctions::has_odom() const {
+    return has_odom_;
 }
 
 bool rosFunctions::execute_trajectory(trajectory traj) {

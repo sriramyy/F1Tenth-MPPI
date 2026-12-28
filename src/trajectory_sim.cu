@@ -31,6 +31,7 @@ __global__ void simulate_and_cost_kernel(
     float init_x, float init_y, float init_theta, float init_v,
     float* d_centerline_x,
     float* d_centerline_y,
+    float* d_centerline_width,
     int centerline_size,
     float bounds_x_min, float bounds_x_max,
     float bounds_y_min, float bounds_y_max,
@@ -68,22 +69,26 @@ __global__ void simulate_and_cost_kernel(
         d_states[state_idx + 3] = v;
         
         if(x < bounds_x_min || x > bounds_x_max || y < bounds_y_min || y > bounds_y_max) {
-            total_cost += W_COLLISION * 10000.0f;
+            total_cost += W_COLLISION * 1000.0f * static_cast<float>(horizon - t);
             collision_detected = true;
             break;
         }
         
         float min_centerline_dist = 1e6f;
+        int nearest_idx = 0;
         if(centerline_size > 0) {
             for(int i = 0; i < centerline_size; i++) {
                 float dx = x - d_centerline_x[i];
                 float dy = y - d_centerline_y[i];
                 float dist = sqrtf(dx * dx + dy * dy);
-                min_centerline_dist = fminf(min_centerline_dist, dist);
+                if(dist < min_centerline_dist) {
+                    min_centerline_dist = dist;
+                    nearest_idx = i;
+                }
             }
-            // Enforce inner & outer cardboard wall corridor (0.45m half-width)
-            if(min_centerline_dist > 0.45f) {
-                total_cost += W_COLLISION * 10000.0f;
+            float max_half_width = d_centerline_width[nearest_idx];
+            if(min_centerline_dist > max_half_width) {
+                total_cost += W_COLLISION * 1000.0f * static_cast<float>(horizon - t);
                 collision_detected = true;
                 break;
             }
@@ -117,6 +122,7 @@ device_trajectories allocate_device_memory(int centerline_size) {
     cudaMalloc(&dev.d_collision_flags, flags_size);
     cudaMalloc(&dev.d_centerline_x, centerline_size_bytes);
     cudaMalloc(&dev.d_centerline_y, centerline_size_bytes);
+    cudaMalloc(&dev.d_centerline_width, centerline_size_bytes);
     
     return dev;
 }
@@ -130,6 +136,7 @@ void free_device_memory(device_trajectories& dev) {
     cudaFree(dev.d_collision_flags);
     cudaFree(dev.d_centerline_x);
     cudaFree(dev.d_centerline_y);
+    cudaFree(dev.d_centerline_width);
 }
 
 void run_gpu_pipeline(device_trajectories& dev, carState state, const trajectory& prev_traj, int centerline_size) {
@@ -160,6 +167,7 @@ void run_gpu_pipeline(device_trajectories& dev, carState state, const trajectory
         state.x, state.y, state.theta, state.v,
         dev.d_centerline_x,
         dev.d_centerline_y,
+        dev.d_centerline_width,
         centerline_size,
         dev.track_bounds_x_min, dev.track_bounds_x_max,
         dev.track_bounds_y_min, dev.track_bounds_y_max,

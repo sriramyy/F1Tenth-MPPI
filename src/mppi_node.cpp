@@ -33,6 +33,10 @@ g_track_handler = new TrackHandler(MAP_CENTERLINE_FILE, MAP_YAML_FILE);
 
     while (master_running && rclcpp::ok()) {
         state = ros.get_current_car_state();
+        if (!ros.has_odom()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            continue;
+        }
 
         auto now = std::chrono::steady_clock::now();
         if(now - last_execution >= control_period) {

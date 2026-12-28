@@ -22,6 +22,7 @@ private:
     carState current_state_;
     carState odometry_estimate_;
     mutable std::mutex state_mutex_;
+    bool has_odom_ = false;
     
     void odom_callback(const nav_msgs::msg::Odometry::SharedPtr msg);
 
@@ -38,6 +39,8 @@ public:
     
     bool execute_trajectory(trajectory traj);
     carState get_current_car_state();
+
+    bool has_odom() const;
 
     void publish_centerline(const std::vector<CenterlinePoint>& centerline);
     void publish_optimal_trajectory(const carState& state, const trajectory& best_traj);
