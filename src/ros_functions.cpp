@@ -10,26 +10,19 @@ rosFunctions::rosFunctions() {
     
     // Create publisher for velocity commands
     drive_pub_ = node_->create_publisher<ackermann_msgs::msg::AckermannDriveStamped>("/drive", 10);
-    
-    // Create subscriber for odometry (car state)
-    odom_sub_ = node_->create_subscription<nav_msgs::msg::Odometry>(
-        "/odom", 10,
-        std::bind(&rosFunctions::odom_callback, this, std::placeholders::_1)
-    );
-    
-    // Create subscriber for laser scan
-    laser_sub_ = node_->create_subscription<sensor_msgs::msg::LaserScan>(
-        "/scan", 10,
-        std::bind(&rosFunctions::laser_callback, this, std::placeholders::_1)
-    );
-
+        
     centerline_pub_ = node_->create_publisher<nav_msgs::msg::Path>(
         "/mppi/centerline", rclcpp::QoS(1).transient_local());
     optimal_path_pub_ = node_->create_publisher<nav_msgs::msg::Path>("/mppi/optimal_path", 10);
     rollouts_pub_ = node_->create_publisher<visualization_msgs::msg::Marker>("/mppi/sampled_rollouts", 10);
     tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*node_);
 
-    scan_matcher_ = new ScanMatcher();
+    std::string odom_topic = node_->declare_parameter<std::string>("odom_topic", "/pf/pose/odom");
+    odom_sub_ = node_->create_subscription<nav_msgs::msg::Odometry>(
+        odom_topic, 10,
+        std::bind(&rosFunctions::odom_callback, this, std::placeholders::_1)
+    );
+
     current_state_ = {0.0f, 0.0f, 0.0f, 0.0f};
     odometry_estimate_ = {0.0f, 0.0f, 0.0f, 0.0f};
     
@@ -37,7 +30,6 @@ rosFunctions::rosFunctions() {
 }
 
 rosFunctions::~rosFunctions() {
-    delete scan_matcher_;
 }
 
 void rosFunctions::publish_centerline(const std::vector<CenterlinePoint>& centerline) {
@@ -58,7 +50,6 @@ void rosFunctions::publish_centerline(const std::vector<CenterlinePoint>& center
 void rosFunctions::publish_optimal_trajectory(const carState& state, const trajectory& best_traj) {
     auto now = node_->now();
 
-    // 1. Broadcast map -> base_link TF so RViz renders the car pose and LiDAR scan in map frame
     geometry_msgs::msg::TransformStamped tf_msg;
     tf_msg.header.stamp = now;
     tf_msg.header.frame_id = "map";
@@ -69,7 +60,6 @@ void rosFunctions::publish_optimal_trajectory(const carState& state, const traje
     tf_msg.transform.rotation.w = std::cos(state.theta * 0.5f);
     tf_broadcaster_->sendTransform(tf_msg);
 
-    // 2. Roll forward best_traj using the bicycle model to visualize the 50-step planned path
     nav_msgs::msg::Path opt_path;
     opt_path.header.frame_id = "map";
     opt_path.header.stamp = now;
@@ -94,22 +84,18 @@ void rosFunctions::publish_optimal_trajectory(const carState& state, const traje
 
 void rosFunctions::odom_callback(const nav_msgs::msg::Odometry::SharedPtr msg) {
     std::lock_guard<std::mutex> lock(state_mutex_);
-    
+
     odometry_estimate_.x = msg->pose.pose.position.x;
     odometry_estimate_.y = msg->pose.pose.position.y;
     odometry_estimate_.v = msg->twist.twist.linear.x;
-    
-    // Extract orientation (quaternion to yaw)
+
+    // exact orientation (quaternion to yaw)
     double siny_cosp = 2 * (msg->pose.pose.orientation.w * msg->pose.pose.orientation.z +
                             msg->pose.pose.orientation.x * msg->pose.pose.orientation.y);
     double cosy_cosp = 1 - 2 * (msg->pose.pose.orientation.y * msg->pose.pose.orientation.y +
                                 msg->pose.pose.orientation.z * msg->pose.pose.orientation.z);
     odometry_estimate_.theta = std::atan2(siny_cosp, cosy_cosp);
-}
 
-void rosFunctions::laser_callback(const sensor_msgs::msg::LaserScan::SharedPtr msg) {
-    (void)msg;
-    std::lock_guard<std::mutex> lock(state_mutex_);
     current_state_ = odometry_estimate_;
 }
 

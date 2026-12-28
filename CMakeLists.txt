@@ -26,7 +26,6 @@ set(MPPI_COMMON_SOURCES
     src/trajectory_sim.cu
     src/ros_functions.cpp
     src/track_handler.cpp
-    src/scan_matcher.cpp
 )
 
 set(MPPI_INCLUDE_DIRS

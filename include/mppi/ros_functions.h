@@ -5,7 +5,6 @@
 #include "nav_msgs/msg/odometry.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
 #include <ackermann_msgs/msg/ackermann_drive_stamped.hpp>
-#include "scan_matcher.h"
 #include <memory>
 #include <mutex>
 #include "nav_msgs/msg/path.hpp"
@@ -20,14 +19,11 @@ private:
     std::shared_ptr<rclcpp::Node> node_;
     rclcpp::Publisher<ackermann_msgs::msg::AckermannDriveStamped>::SharedPtr drive_pub_;
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
-    rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr laser_sub_;
     carState current_state_;
     carState odometry_estimate_;
-    ScanMatcher* scan_matcher_;
     mutable std::mutex state_mutex_;
     
     void odom_callback(const nav_msgs::msg::Odometry::SharedPtr msg);
-    void laser_callback(const sensor_msgs::msg::LaserScan::SharedPtr msg);
 
 
     rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr centerline_pub_;
